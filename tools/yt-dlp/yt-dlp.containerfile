@@ -5,13 +5,13 @@ ARG DENO_VERSION=2.9.7
 
 FROM docker.io/denoland/deno:bin-${DENO_VERSION} AS deno
 
-FROM docker.io/library/python:3.14.8-slim-trixie@sha256:a2b82f3c48559aa0a8446d9af49826b6e2b2016f4cd2afabfe6013ec53729170 AS builder
+FROM docker.io/library/python:3.15.3-slim-trixie@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f AS builder
 ARG VERSION
 RUN python -m venv /opt/venv \
  && /opt/venv/bin/pip install --no-cache-dir --disable-pip-version-check \
       "yt-dlp[default,curl-cffi]==${VERSION}"
 
-FROM docker.io/library/python:3.14.8-slim-trixie@sha256:a2b82f3c48559aa0a8446d9af49826b6e2b2016f4cd2afabfe6013ec53729170
+FROM docker.io/library/python:3.15.3-slim-trixie@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f
 ARG VERSION
 
 LABEL org.opencontainers.image.source="https://github.com/GiDW/toolcrate" \
