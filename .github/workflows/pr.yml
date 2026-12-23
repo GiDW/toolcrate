@@ -16,9 +16,13 @@ jobs:
     outputs:
       tools: ${{ steps.find.outputs.tools }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
+      # Fails if actions.lock is out of date or a pin doesn't verify upstream, which stops
+      # the jobs that need this one. Fix with `gh actions-lock`.
+      - name: Verify actions.lock
+        uses: github/gh-actions-lock@verify/v0.5.1
       - name: Find changed tools
         id: find
         env:
