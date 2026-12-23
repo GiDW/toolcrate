@@ -36,6 +36,20 @@ tool that succeeds wins:
 | split archive (`.001`, `.002`, ...) | `7z`, `unar` |
 | anything else | `unar`, `7z` |
 
+### Corrupt archives
+
+When no tool can extract everything, unpack keeps what the first tool that got any data
+out extracted, names the files that failed, and exits non-zero:
+
+```
+ERROR: Data Error : 17.png
+unpack: photos.zip -> ./photos
+unpack: photos.zip is incomplete: the files reported above are damaged or missing
+```
+
+7-Zip leaves the damaged files in place with whatever it could decode, so don't trust
+them; unrar removes them. Without the right password, nothing is extracted.
+
 ### Split archives
 
 Pass any volume, or all of them (`unpack *.rar`): each set is extracted once, from its
@@ -72,7 +86,7 @@ unpack [options] <archive>...
   -h, --help              show this help
 ```
 
-It exits non-zero if any archive failed.
+It exits non-zero if any archive failed or was only partly extracted.
 
 ### Executable wrapper (recommended)
 

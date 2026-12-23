@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # unpack: extract archives, picking the extractor from the file's content (not its name)
 # and falling back to the next one when it fails. Split archives are extracted once,
-# from their first volume.
+# from their first volume. Corrupt archives are extracted as far as possible.
 set -uo pipefail
 shopt -s nullglob dotglob
 
@@ -17,6 +17,9 @@ extracted once; pass any volume, or all of them.
 Each archive is extracted into the output directory: as is when it holds a single file
 or directory, otherwise into a new directory named after the archive. Existing files
 are never overwritten: a numbered name (x-1) is used instead.
+
+If an archive is corrupt, the files that could be read are kept and the others are
+reported; the exit status is then non-zero.
 
 options:
   -o, --output <dir>      output directory (default: the current directory)
@@ -185,13 +188,24 @@ x_tar() {
   tar -xf "$1" -C "$2" --no-same-owner </dev/null
 }
 
-tmp=
-cleanup() {
-  if [[ -n "$tmp" && -e "$tmp" ]]; then chmod -R u+rwx -- "$tmp" 2>/dev/null; rm -rf -- "$tmp"; fi
-  tmp=
+# tmp: where the current tool extracts to. partial: what a failed tool got out, kept
+# until another tool succeeds.
+tmp= partial=
+remove() {
+  if [[ -n "$1" && -e "$1" ]]; then chmod -R u+rwx -- "$1" 2>/dev/null; rm -rf -- "$1"; fi
 }
-trap cleanup EXIT
+cleanup() { remove "$tmp"; tmp=; }
+discard_partial() { remove "$partial"; partial=; }
+trap 'cleanup; discard_partial' EXIT
 trap 'exit 130' INT TERM
+
+# Failed tools leave empty files for what they couldn't read (all of them, if the
+# archive is encrypted), so only a file with content counts.
+has_data() { [[ -n "$(find "$1" -type f -size +0c -print -quit 2>/dev/null)" ]]; }
+
+# The tool is sure the password is wrong, so anything it did extract is garbage. Not
+# 7-Zip's "Data Error in encrypted file. Wrong password?", which can also be corruption.
+wrong_password() { grep -qE '^ERROR: Wrong password|Missing or wrong password|^Incorrect password' <<<"$1"; }
 
 # Move the extracted files from $tmp into the output directory.
 place() {
@@ -239,18 +253,40 @@ for arg in "${archives[@]}"; do
   fi
   shopt -u nocasematch
 
-  ok=0
+  # The first tool that succeeds wins. If none does, keep what the first tool that got
+  # any data out extracted, and show only that tool's errors.
+  ok=0 logs=
   for tool in "${tools[@]}"; do
     tmp="$(mktemp -d "$out/.unpack.XXXXXX")" || die "cannot write to $(show "$out")"
-    if "x_$tool" "$archive" "$tmp"; then ok=1; break; fi
-    cleanup
-    say "$tool could not extract $(show "$archive")"
+    if log="$("x_$tool" "$archive" "$tmp" 2>&1)"; then
+      # unar "succeeds" without extracting anything when a volume is missing.
+      if [[ -z "$logs" || -n "$(ls -A -- "$tmp")" ]]; then ok=1; break; fi
+    fi
+    logs+="${log:+$log$'\n'}unpack: $tool could not extract $(show "$archive")"$'\n'
+    if [[ -z "$partial" ]] && has_data "$tmp" && ! wrong_password "$log"; then
+      partial="$tmp" partial_log="$log" tmp=
+    else
+      cleanup
+    fi
   done
   if ((ok)); then
+    [[ -z "$log" ]] || printf '%s\n' "$log" >&2
+    discard_partial
     place "$(archive_name "$archive")"
+    continue
+  fi
+
+  failed=1
+  if [[ -n "$partial" ]]; then
+    [[ -z "$partial_log" ]] || printf '%s\n' "$partial_log" >&2
+    tmp="$partial" partial=
+    place "$(archive_name "$archive")"
+    say "$(show "$archive") is incomplete: the files reported above are damaged or missing"
   else
-    ((have_password)) || say "if $(show "$archive") is encrypted, pass -p <password>"
-    failed=1
+    printf '%s' "$logs" >&2
+  fi
+  if ((!have_password)) && grep -qi password <<<"$logs"; then
+    say "$(show "$archive") is encrypted, pass -p <password>"
   fi
 done
 exit "$failed"

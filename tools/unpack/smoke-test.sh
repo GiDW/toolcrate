@@ -66,6 +66,31 @@ main() {
     || fail "several top-level entries: directory per archive, numbered names, symlinks removed by default"
   ok "directory per archive, no overwrites, symlinks removed unless --keep-symlinks"
 
+  box 'if unpack /tmp/a/corrupt.zip 2> /tmp/log; then exit 1; fi
+       cat /tmp/log >&2
+       cmp corrupt/good /tmp/numbers.txt; [ "$(cat corrupt/last)" = last ]; [ -e corrupt/bad ]
+       [ "$(ls -A)" = corrupt ]
+       [ "$(grep -c "corrupt.zip is incomplete" /tmp/log)" = 1 ]
+       [ "$(grep -c "bad" /tmp/log)" = 1 ]; ! grep -qi password /tmp/log' \
+    || fail "corrupt zip: keep the other files, name the corrupt one once, exit non-zero"
+  ok "corrupt zip is extracted partially"
+
+  box 'for f in zip 7z; do
+         for pw in "" -pwrong; do
+           if unpack ${pw:+-p wrong} "/tmp/a/enc.$f" 2> /tmp/log; then exit 1; fi
+           [ -z "$(ls -A)" ] || { echo "left files: $f $pw"; exit 1; }
+           [ -n "$pw" ] || grep -q "is encrypted, pass -p" /tmp/log
+         done
+         unpack -p secret "/tmp/a/enc.$f"; cmp numbers.txt /tmp/numbers.txt; rm numbers.txt
+       done' \
+    || fail "encrypted zip and 7z: no or a wrong password must leave nothing behind"
+  ok "encrypted zip and 7z without the right password leave nothing"
+
+  box 'mkdir /tmp/v; cp /tmp/a/rar5.part1.rar /tmp/v
+       if unpack /tmp/v/rar5.part1.rar; then exit 1; fi; [ -z "$(ls -A)" ]' \
+    || fail "a missing volume must be an error, not an empty archive"
+  ok "missing volume is an error"
+
   # The wrappers ship in the image: copy them out the way the README does, and compare.
   wrappers="$(mktemp -d)"
   trap 'rm -rf "$wrappers"' EXIT
@@ -106,7 +131,11 @@ tar -czf t.tgz d && tar -cJf t.tar.xz d && tar -cjf t.tar.bz2 d && tar --zstd -c
 head -c 5000 /dev/urandom > /tmp/random && 7z a -bso0 -v1k split.7z /tmp/random
 cp /tmp/numbers.txt single && gzip single
 mkdir m && echo a > m/a && echo b > m/b && ln -s /etc/passwd m/link && tar -czf multi.tar.gz -C m a b link
-rm -rf d m
+mkdir c && cp /tmp/numbers.txt c/good && seq 1 60000 > c/bad && echo last > c/last
+(cd c && 7z a -bso0 ../corrupt.zip bad good last)
+dd if=/dev/zero of=corrupt.zip bs=1 seek=20000 count=200 conv=notrunc status=none
+for f in zip 7z; do 7z a -bso0 -psecret "enc.$f" /tmp/numbers.txt; done
+rm -rf d m c
 cd /tmp/o
 '"$1"
 }
