@@ -16,7 +16,7 @@ jobs:
     outputs:
       tools: ${{ steps.find.outputs.tools }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
       - name: Find changed tools
@@ -27,6 +27,16 @@ jobs:
         run: |
           tools="$(.github/scripts/list-tools.sh "$BASE_SHA" "$HEAD_SHA")"
           echo "tools=${tools}" | tee -a "$GITHUB_OUTPUT"
+
+  # Fails if a workflow or `uses:` is missing from actions.lock, or a pin doesn't verify
+  # upstream. Fix with `gh actions-lock`.
+  lockfile:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/gh-actions-lock@verify/v0.5.1
 
   build:
     name: ${{ matrix.tool }}
@@ -43,7 +53,7 @@ jobs:
 
   # Single stable check name for branch protection, whichever tools were built.
   pr-ok:
-    needs: [changes, build]
+    needs: [changes, lockfile, build]
     if: always()
     runs-on: ubuntu-26.04
     steps:

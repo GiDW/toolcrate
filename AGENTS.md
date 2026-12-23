@@ -107,8 +107,8 @@ For the other arch: `podman build --platform linux/amd64 ...` (slow, emulated).
 - `.github/scripts/list-tools.sh [<base> <head>]` prints a JSON list of tools: all
   tools, or the ones changed between two commits. A change under `.github/workflows/` or
   `.github/scripts/` counts as all tools.
-- `pr.yml` builds and smoke-tests the changed tools without pushing. `pr-ok` is the
-  single aggregate check to require in branch protection.
+- `pr.yml` verifies `actions.lock`, and builds and smoke-tests the changed tools without
+  pushing. `pr-ok` is the single aggregate check to require in branch protection.
 - `publish.yml` builds, tests and pushes:
   - on push to `main`: changed tools
   - weekly (Monday 04:00 UTC): all tools with `no-cache`, picking up base image and apt
@@ -116,7 +116,12 @@ For the other arch: `podman build --platform linux/amd64 ...` (slow, emulated).
   - `workflow_dispatch`: one tool (`tool` input) or all tools
 - Tags: `latest`, `<VERSION>`, `<VERSION>-<yyyymmdd>`, `sha-<short>`.
 - Renovate (`renovate.json`) bumps the annotated ARGs, base image tags and digests, and
-  the SHA-pinned GitHub Actions. yt-dlp bumps automerge once PR checks pass. Everything
-  else opens normal PRs on a weekly schedule; Actions updates are grouped into one PR.
-  Merging to `main` triggers a publish.
-- Third-party actions are pinned to full commit SHAs with a `# vX.Y.Z` comment.
+  the GitHub Actions (with their `actions.lock` entries). yt-dlp bumps automerge once PR
+  checks pass. Everything else opens normal PRs on a weekly schedule; Actions updates are
+  grouped into one PR. Merging to `main` triggers a publish.
+- Actions are referenced by full version tag (`uses: owner/repo@vX.Y.Z`), and
+  `.github/workflows/actions.lock` pins each one to a commit SHA. Never edit the
+  lockfile by hand: after adding a workflow or changing a `uses:`, run `gh actions-lock`
+  (`gh extension install github/gh-actions-lock`) and commit the result.
+  The `lockfile` job in `pr.yml` fails if it is out of date (locally:
+  `gh actions-lock --verify`).
