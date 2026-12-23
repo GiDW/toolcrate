@@ -36,6 +36,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
+      # Fails if actions.lock is out of date or a pin doesn't verify upstream, which stops
+      # the jobs that need this one. Fix with `gh actions-lock`.
+      - name: Verify actions.lock
+        uses: github/gh-actions-lock@verify/v0.5.1
+
       - uses: docker/setup-buildx-action@v4.4.1
 
       - name: Build
